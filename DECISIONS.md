@@ -10,7 +10,7 @@
 
 - What I chose: only 4 packages we chose
 - What I rejected: full pip freeze
-- Why: I listed only fastapi, uvicorn, httpx and pytest because these are the packages I use directly, and I can explain each one.
+- Why: I listed only fastapi, uvicorn, httpx2 and pytest because these are the packages I use directly, and I can explain each one.
 The downside is that the packages they depend on are not pinned, so a fresh
 install later could get different versions and break. I accept that for now
 because the project is small and a short file is easier to understand.
@@ -19,8 +19,12 @@ I tested with.
 
 ## 3A: httpx2 instead of httpx
 
-- Chose:
-- Rejected:
-- Why:
-- Downside:
-- Would change if:
+- Chose: httpx2
+- Rejected: httpx
+- Why: FastAPI's TestClient now prefers httpx2 and gives a deprecation
+  warning with httpx. httpx2 is also actively maintained by Pydantic, while
+  httpx has slowed down. Claude Code suggested it.
+- Downside: a library written for httpx may reject httpx2 objects. For
+  example, it may expect an httpx.Response and get an httpx2.Response.
+- Would change if: a library I must use only supports httpx, or httpx2 stops
+  being maintained.
