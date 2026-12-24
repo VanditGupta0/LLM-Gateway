@@ -23,7 +23,7 @@ I tested with.
 - Rejected: httpx
 - Why: FastAPI's TestClient now prefers httpx2 and gives a deprecation
   warning with httpx. httpx2 is also actively maintained by Pydantic, while
-  httpx has slowed down. Claude Code suggested it.
+  httpx has slowed down.
 - Downside: a library written for httpx may reject httpx2 objects. For
   example, it may expect an httpx.Response and get an httpx2.Response.
 - Would change if: a library I must use only supports httpx, or httpx2 stops
