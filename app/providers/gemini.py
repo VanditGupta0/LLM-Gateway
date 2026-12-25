@@ -1,9 +1,9 @@
 import logging
-from dataclasses import dataclass
 
 import httpx2
 
 from app import config
+from app.providers.base import Provider, ProviderError, ProviderReply, post_json
 from app.schemas import Message, Usage
 
 logger = logging.getLogger(__name__)
@@ -11,51 +11,32 @@ logger = logging.getLogger(__name__)
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
-class ProviderError(Exception):
-    """The provider failed to give us a usable answer."""
-
-
-class ProviderTimeout(ProviderError):
-    """The provider took too long."""
-
-
-class ProviderRateLimited(ProviderError):
-    """The provider said we are sending too many requests."""
-
-
-@dataclass
-class ProviderReply:
-    answer: str
-    usage: Usage
-
-
-class GeminiProvider:
+class GeminiProvider(Provider):
     name = "gemini"
 
-    async def chat(
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout: float,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ):
+        self.api_key = api_key
+        self.model = model
+        self.timeout = timeout
+        self.transport = transport
+
+    async def generate(
         self, messages: list[Message], temperature: float | None
     ) -> ProviderReply:
-        url = f"{GEMINI_BASE_URL}/{config.GEMINI_MODEL}:generateContent"
-        headers = {"x-goog-api-key": config.GEMINI_API_KEY}
-        body = self._build_body(messages, temperature)
-
-        try:
-            async with httpx2.AsyncClient(
-                timeout=config.GEMINI_TIMEOUT_SECONDS
-            ) as client:
-                response = await client.post(url, headers=headers, json=body)
-        except httpx2.TimeoutException as error:
-            raise ProviderTimeout("Gemini timed out") from error
-        except httpx2.RequestError as error:
-            raise ProviderError("Could not reach Gemini") from error
-
-        if response.status_code == 429:
-            raise ProviderRateLimited("Gemini rate limit reached")
-        if response.status_code != 200:
-            # Log the status only: Google's error text can contain the API key.
-            logger.error("Gemini returned HTTP %s", response.status_code)
-            raise ProviderError("Gemini returned an error")
-
+        response = await post_json(
+            label="Gemini",
+            url=f"{GEMINI_BASE_URL}/{self.model}:generateContent",
+            headers={"x-goog-api-key": self.api_key},
+            body=self._build_body(messages, temperature),
+            timeout=self.timeout,
+            transport=self.transport,
+        )
         return self._parse_reply(response)
 
     def _build_body(self, messages: list[Message], temperature: float | None) -> dict:
@@ -67,11 +48,9 @@ class GeminiProvider:
         body = {"contents": contents}
 
         if temperature is not None:
-            if config.GEMINI_MODEL.startswith(config.MODELS_IGNORING_TEMPERATURE):
+            if self.model.startswith(config.MODELS_IGNORING_TEMPERATURE):
                 logger.warning(
-                    "Dropped temperature=%s: %s ignores it",
-                    temperature,
-                    config.GEMINI_MODEL,
+                    "Dropped temperature=%s: %s ignores it", temperature, self.model
                 )
             else:
                 body["generationConfig"] = {"temperature": temperature}

@@ -2,13 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app, get_provider
-from app.providers import (
-    ProviderError,
-    ProviderRateLimited,
-    ProviderReply,
-    ProviderTimeout,
-)
-from app.schemas import Usage
+from app.providers.fake import FakeProvider
 
 client = TestClient(app)
 
@@ -16,22 +10,9 @@ USER_MESSAGE = {"role": "user", "content": "Hi"}
 ASSISTANT_MESSAGE = {"role": "assistant", "content": "Hello"}
 
 
-class FakeProvider:
-    name = "fake"
-
-    def __init__(self, error=None):
-        self.error = error
-
-    async def chat(self, messages, temperature):
-        if self.error is not None:
-            raise self.error
-        usage = Usage(input_tokens=3, output_tokens=5, total_tokens=8)
-        return ProviderReply(answer="Hello from the fake", usage=usage)
-
-
 @pytest.fixture(autouse=True)
 def fake_provider():
-    """Every test in this file uses the fake, so none can call Gemini."""
+    """Every test in this file uses the fake, so none can call a real provider."""
     fake = FakeProvider()
     app.dependency_overrides[get_provider] = lambda: fake
     yield fake
@@ -68,15 +49,15 @@ def test_invalid_input_returns_422(body):
 
 
 @pytest.mark.parametrize(
-    "error, expected_status",
+    "mode, expected_status",
     [
-        (ProviderRateLimited("slow down"), 429),
-        (ProviderError("broken"), 502),
-        (ProviderTimeout("too slow"), 504),
+        ("rate_limited", 429),
+        ("server_error", 502),
+        ("timeout", 504),
     ],
 )
-def test_provider_errors_map_to_status_codes(fake_provider, error, expected_status):
-    fake_provider.error = error
+def test_provider_errors_map_to_status_codes(fake_provider, mode, expected_status):
+    fake_provider.mode = mode
 
     response = client.post("/v1/chat", json={"messages": [USER_MESSAGE]})
 
