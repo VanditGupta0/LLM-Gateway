@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config
+from app import config, main
 from app.main import app, create_provider
 from app.providers.base import ProviderError, ProviderRateLimited, ProviderTimeout
 from app.providers.fake import FakeProvider
@@ -228,7 +228,17 @@ def test_bad_config_stops_startup(monkeypatch, name, gemini_key, groq_key, messa
             pass
 
 
+class FakePool:
+    async def close(self):
+        pass
+
+
+async def open_fake_pool(url):
+    return FakePool()
+
+
 def test_fake_starts_without_keys(monkeypatch, caplog):
+    monkeypatch.setattr(main, "open_pool", open_fake_pool)
     monkeypatch.setattr(config, "LLM_PROVIDER", "fake")
     monkeypatch.setattr(config, "GEMINI_API_KEY", "")
     monkeypatch.setattr(config, "GROQ_API_KEY", "")

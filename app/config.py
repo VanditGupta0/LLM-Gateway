@@ -20,6 +20,9 @@ GROQ_TIMEOUT_SECONDS = float(os.getenv("GROQ_TIMEOUT_SECONDS", "30"))
 FAKE_MODE = os.getenv("FAKE_MODE", "success")
 FAKE_DELAY_SECONDS = os.getenv("FAKE_DELAY_SECONDS", "0")
 
+# Postgres connection string. It contains a password, so never log it.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
 # Google's docs say these model families accept temperature but ignore it.
 MODELS_IGNORING_TEMPERATURE = (
     "gemini-3.5-flash",  # also matches gemini-3.5-flash-lite
