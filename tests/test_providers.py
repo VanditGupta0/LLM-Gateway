@@ -226,3 +226,38 @@ def test_bad_config_stops_startup(monkeypatch, name, gemini_key, groq_key, messa
     with pytest.raises(RuntimeError, match=message):
         with TestClient(app):  # "with" runs the app's startup code
             pass
+
+
+def test_fake_starts_without_keys(monkeypatch, caplog):
+    monkeypatch.setattr(config, "LLM_PROVIDER", "fake")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    monkeypatch.setattr(config, "FAKE_MODE", "slow")
+    monkeypatch.setattr(config, "FAKE_DELAY_SECONDS", "0.5")
+
+    with TestClient(app):
+        provider = app.state.provider
+
+    assert isinstance(provider, FakeProvider)
+    assert provider.mode == "slow"
+    assert provider.delay_seconds == 0.5
+    assert "replies are fake" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "mode, delay, message",
+    [
+        ("typo", "0", "Unknown FAKE_MODE 'typo'"),
+        ("slow", "abc", "Invalid FAKE_DELAY_SECONDS 'abc'"),
+        ("slow", "-1", "Invalid FAKE_DELAY_SECONDS '-1'"),
+        ("slow", "nan", "Invalid FAKE_DELAY_SECONDS 'nan'"),
+    ],
+)
+def test_bad_fake_config_stops_startup(monkeypatch, mode, delay, message):
+    monkeypatch.setattr(config, "LLM_PROVIDER", "fake")
+    monkeypatch.setattr(config, "FAKE_MODE", mode)
+    monkeypatch.setattr(config, "FAKE_DELAY_SECONDS", delay)
+
+    with pytest.raises(RuntimeError, match=message):
+        with TestClient(app):
+            pass

@@ -1,3 +1,5 @@
+import logging
+import math
 import time
 from contextlib import asynccontextmanager
 
@@ -10,9 +12,34 @@ from app.providers.base import (
     ProviderRateLimited,
     ProviderTimeout,
 )
+from app.providers.fake import FAKE_MODES, FakeProvider
 from app.providers.gemini import GeminiProvider
 from app.providers.groq import GroqProvider
 from app.schemas import ChatRequest, ChatResponse
+
+logger = logging.getLogger(__name__)
+
+
+def create_fake_provider() -> FakeProvider:
+    """Check the FAKE_ settings and build the fake."""
+    if config.FAKE_MODE not in FAKE_MODES:
+        raise RuntimeError(
+            f"Unknown FAKE_MODE {config.FAKE_MODE!r}: use one of {', '.join(FAKE_MODES)}"
+        )
+
+    try:
+        delay_seconds = float(config.FAKE_DELAY_SECONDS)
+    except ValueError:
+        delay_seconds = -1  # not a number, so let the check below reject it
+    # float() also accepts "nan" and "inf". This check rejects them too.
+    if not 0 <= delay_seconds < math.inf:
+        raise RuntimeError(
+            f"Invalid FAKE_DELAY_SECONDS {config.FAKE_DELAY_SECONDS!r}: "
+            "use a number that is 0 or more"
+        )
+
+    logger.warning("LLM_PROVIDER is 'fake': replies are fake, no real LLM is called")
+    return FakeProvider(config.FAKE_MODE, delay_seconds)
 
 
 def create_provider() -> Provider:
@@ -29,8 +56,10 @@ def create_provider() -> Provider:
         return GroqProvider(
             config.GROQ_API_KEY, config.GROQ_MODEL, config.GROQ_TIMEOUT_SECONDS
         )
+    if config.LLM_PROVIDER == "fake":
+        return create_fake_provider()
     raise RuntimeError(
-        f"Unknown LLM_PROVIDER {config.LLM_PROVIDER!r}: use 'gemini' or 'groq'"
+        f"Unknown LLM_PROVIDER {config.LLM_PROVIDER!r}: use 'gemini', 'groq' or 'fake'"
     )
 
 
