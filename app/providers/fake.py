@@ -9,11 +9,14 @@ from app.providers.base import (
 )
 from app.schemas import Message, Usage
 
+FAKE_MODES = ("success", "slow", "timeout", "rate_limited", "server_error")
+
 
 class FakeProvider(Provider):
-    """A provider for tests. It never uses the network.
+    """A provider for tests and for trying the gateway without an API key.
 
-    mode is "success", "slow", "timeout", "rate_limited" or "server_error".
+    It never uses the network. mode is one of FAKE_MODES.
+    delay_seconds is only used when mode is "slow".
     """
 
     name = "fake"

@@ -52,3 +52,31 @@ I tested with.
 - Why:
 - Downside:
 - Would change if:
+
+## 7A: `LLM_PROVIDER=fake` works on the real server
+
+- Chose: let the config select the fake provider, with no API key
+- Rejected: keep the fake for tests only and change the README to match
+- Why: anyone can run the gateway without an API key, and I can trigger
+  timeouts, 429s and server errors on purpose. It also matches the README,
+  which says one config value switches between all three providers.
+- Downside: a deployed server set to fake by mistake would return made-up
+  answers with status 200. To make that easy to notice, gemini stays the
+  default, startup logs a warning, and each reply says provider "fake".
+- Would change if: a warning is not enough once it is deployed. Then I would
+  block fake in production.
+
+## Questions: provider classes (2026-12-26)
+
+1. `Provider` is an abstract class. If `GroqProvider` had no `generate()`,
+   exactly when would Python complain: when importing the file, creating the
+   object or handling the first request?
+   - My answer:
+
+2. The `test_chat.py` tests pass even with no API key set, although a missing
+   key stops the real server. Why?
+   - My answer:
+
+3. If `await asyncio.sleep(...)` in the fake became `time.sleep(...)`, which
+   test would fail, and why would the others still pass?
+   - My answer:
