@@ -3,9 +3,13 @@ import math
 import time
 from contextlib import asynccontextmanager
 
+import asyncpg
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import config
+from app.api_keys import is_active_key
+from app.database import DATABASE_ERRORS, open_pool
 from app.providers.base import (
     Provider,
     ProviderError,
@@ -67,7 +71,10 @@ def create_provider() -> Provider:
 async def lifespan(app: FastAPI):
     # Runs once at startup, so a bad config stops the server before any request.
     app.state.provider = create_provider()
+    app.state.pool = await open_pool(config.DATABASE_URL)
     yield
+    # Runs once at shutdown.
+    await app.state.pool.close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -77,12 +84,43 @@ def get_provider(request: Request) -> Provider:
     return request.app.state.provider
 
 
+def get_pool(request: Request) -> asyncpg.Pool:
+    return request.app.state.pool
+
+
+# Reads "Authorization: Bearer <key>". With auto_error=False a missing header
+# gives None, so require_api_key can send the same 401 for every bad key.
+bearer = HTTPBearer(auto_error=False)
+
+
+async def require_api_key(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    pool: asyncpg.Pool = Depends(get_pool),
+) -> None:
+    """Let the request through only if it has an active gateway key."""
+    try:
+        allowed = credentials is not None and await is_active_key(
+            pool, credentials.credentials
+        )
+    except DATABASE_ERRORS as error:
+        # Log only the error type: its message could contain connection details.
+        logger.error("Could not check an API key: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    if not allowed:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
-@app.post("/v1/chat")
+@app.post("/v1/chat", dependencies=[Depends(require_api_key)])
 async def chat(
     request: ChatRequest, provider: Provider = Depends(get_provider)
 ) -> ChatResponse:

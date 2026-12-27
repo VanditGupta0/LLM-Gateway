@@ -47,23 +47,29 @@ Every request that passes the key check is logged, whatever its result.
 
 I develop on Windows, so give terminal commands that work there.
 
-## Try it without an API key
+## Try it without an LLM key
 
-`LLM_PROVIDER=fake` starts the server with a built-in fake provider. It needs no key and calls no LLM, so every answer is the same fixed text.
+`LLM_PROVIDER=fake` starts the server with a built-in fake provider. It calls no LLM, so every answer is the same fixed text. You still need a Postgres database and a gateway key. Any Postgres works, not just Neon.
+
+1. Copy `.env.example` to `.env` and set `DATABASE_URL`, for example `postgresql://user:password@host/database`.
+2. Run `schema.sql` once on that database, with `psql` or your host's SQL editor.
+3. Create a gateway key and start the server.
 
 In PowerShell, from the project folder:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m scripts.create_key "my app" 60
 $env:LLM_PROVIDER = "fake"
 .venv\Scripts\python -m uvicorn app.main:app
 ```
 
-In a second PowerShell window:
+The script prints the key once and stores only its hash, so save it. In a second PowerShell window:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/v1/chat -Method Post -ContentType "application/json" -Body '{"messages": [{"role": "user", "content": "Hi"}]}'
+$key = "paste your gateway key"
+Invoke-RestMethod http://127.0.0.1:8000/v1/chat -Method Post -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json" -Body '{"messages": [{"role": "user", "content": "Hi"}]}'
 ```
 
 To see an error, stop the server, set `$env:FAKE_MODE` to `timeout`, `rate_limited` or `server_error`, and start it again. For a slow answer, use `slow` and set `$env:FAKE_DELAY_SECONDS`. These settings last until you close that window.
@@ -83,7 +89,7 @@ To see an error, stop the server, set `$env:FAKE_MODE` to `timeout`, `rate_limit
 | 401 | Missing, unknown or revoked gateway key |
 | 422 | Invalid input |
 | 429 | Over the key's rate limit; includes `Retry-After` |
-| 503 | Both providers failed |
+| 503 | Both providers failed, or the database is unavailable |
 
 ## How each part must behave
 

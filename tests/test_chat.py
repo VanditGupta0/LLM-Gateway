@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, get_provider
+from app.main import app, get_provider, require_api_key
 from app.providers.fake import FakeProvider
 
 client = TestClient(app)
@@ -15,6 +15,7 @@ def fake_provider():
     """Every test in this file uses the fake, so none can call a real provider."""
     fake = FakeProvider()
     app.dependency_overrides[get_provider] = lambda: fake
+    app.dependency_overrides[require_api_key] = lambda: None  # skip the key check
     yield fake
     app.dependency_overrides.clear()
 
